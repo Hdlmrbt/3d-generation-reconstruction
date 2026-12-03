@@ -61,3 +61,16 @@ comparent la qualité de rendu et la taille du modèle à 7 000 et 30 000 itéra
 - `demo/` : application et vidéo
 - `report/` : rapport final
 - `docs/` : licences, fiche du modèle, réflexion éthique
+
+
+## Reproduire les expériences depuis un clone neuf
+
+| Étape | Entrée à vérifier | Sortie attendue |
+|---|---|---|
+| Préparation ModelNet10 (`01`) | Maillages `.off` de `chair`, `table` et `toilet` | `data/processed/modelnet10_3cat_1024.npz` et `results/tables/01_dataset_stats.csv` |
+| Baseline PointNet (`02`) | `data/processed/train_1024.npz` et `data/processed/test_1024.npz` | `checkpoints/baseline_ae.pt` et `results/tables/02_baseline_metrics.csv` |
+| Comparaison VAE (`03`) | Les deux caches et le checkpoint de la baseline | `checkpoints/vae.pt` et `results/tables/03_comparison.csv` |
+
+**Si `train_1024.npz` est introuvable :** le fichier combiné du notebook `01` ne remplace pas les deux caches attendus par `02` et `03`. Dans `02`, exécuter la cellule `build_cache` avant l’entraînement. Vérifier d’abord que les maillages sont extraits sous `data/raw/ModelNet10/<classe>/<train|test>/` et que les chemins relatifs sont résolus depuis la racine du dépôt.
+
+**En passant de Jupyter local à Colab :** conserver `checkpoints/baseline_ae.pt` et le sélectionner quand le notebook `03` demande le checkpoint de la baseline. Pour comparer deux exécutions, noter la révision du dépôt, les paramètres de `configs/` et le matériel utilisé.
