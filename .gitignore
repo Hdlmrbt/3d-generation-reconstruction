@@ -11,5 +11,8 @@ data/photos/
 outputs/
 colmap_workspace/
 .ipynb_checkpoints/
-.venv/photos_objet/
-*.zip
+.venv/
+
+# Cache Python
+__pycache__/
+*.py[cod]
