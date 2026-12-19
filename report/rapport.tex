@@ -1,0 +1,359 @@
+\documentclass[11pt,a4paper]{article}
+
+% ── Packages ──────────────────────────────────────────────────────────────────
+\usepackage[french]{babel}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=2.0cm]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{setspace}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{tikz}
+\usepackage{hyperref}
+
+\setlist{itemsep=1.5pt,topsep=2.5pt}
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+\setlength{\parskip}{2.5pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+
+% ── Configuration de hyperref ─────────────────────────────────────────────────
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    urlcolor=black,
+    citecolor=black
+}
+
+% ── Couleurs ──────────────────────────────────────────────────────────────────
+\definecolor{emsigreen}{RGB}{0, 160, 70}   % Bande verte EMSI
+\definecolor{honorisred}{RGB}{180, 30, 40} % Rouge Honoris
+
+% ── Macros du rapport ─────────────────────────────────────────────────────────
+% Logos : cherchés dans plusieurs dossiers (Overleaf ou compilation locale)
+\newcommand{\logo}[1]{%
+  \IfFileExists{results/figures/#1}{\includegraphics[height=1.8cm]{results/figures/#1}}{%
+  \IfFileExists{../results/figures/#1}{\includegraphics[height=1.8cm]{../results/figures/#1}}{%
+  \IfFileExists{figures/#1}{\includegraphics[height=1.8cm]{figures/#1}}{%
+  \fbox{\color{red}[logo manquant : \detokenize{#1}]}}}}}
+
+% Figures : \safefig{fichier}{largeur}{légende}{label}
+\newcommand{\safefig}[4]{%
+  \begin{figure}[htbp]\centering
+  \IfFileExists{results/figures/#1}{\includegraphics[width=#2]{results/figures/#1}}{%
+  \IfFileExists{../results/figures/#1}{\includegraphics[width=#2]{../results/figures/#1}}{%
+  \IfFileExists{figures/#1}{\includegraphics[width=#2]{figures/#1}}{%
+  \fbox{\parbox[c][2.6cm][c]{#2}{\centering\color{red}[figure manquante : \detokenize{#1}]}}}}}%
+  \caption{#3}\label{#4}
+  \end{figure}}
+
+\begin{document}
+
+% ── Page de garde ─────────────────────────────────────────────────────────────
+\pagestyle{empty}
+
+% Bande verte verticale (côté gauche)
+\begin{tikzpicture}[remember picture, overlay]
+  \fill[emsigreen]
+    (current page.north west)
+    rectangle
+    ([xshift=0.8cm] current page.south west);
+\end{tikzpicture}
+
+% En-tête : logos
+\noindent
+\begin{tabularx}{\textwidth}{@{}X r@{}}
+  \logo{logoEmsi.png}
+  &
+  \logo{honoris.png}
+\end{tabularx}
+
+\vspace{2.2cm}
+
+% Bloc titre
+\begin{center}
+
+  {\Large\bfseries Rapport de Projet d'IA générative visuelle}
+
+  \vspace{0.4cm}
+  {\large\bfseries 5\textsuperscript{ème} année}
+
+  \vspace{0.4cm}
+  {\large\bfseries Ingénierie Informatique et Réseaux (5IASDR G3)}
+
+  \vspace{1.5cm}
+  \noindent\rule{0.25\textwidth}{0.4pt}\quad
+  {\bfseries Sous le thème}
+  \quad\rule{0.25\textwidth}{0.4pt}
+
+  \vspace{1.2cm}
+  {\fontsize{19}{23}\selectfont\bfseries
+   \parbox{0.88\textwidth}{\centering
+     Génération et reconstruction 3D : \\
+     Auto-encodeur et VAE sur nuages de points, et reconstruction d'une scène réelle par 3D Gaussian Splatting
+   }}
+
+  \vspace{2.0cm}
+
+  {\large\bfseries Réalisé par :}
+
+  \vspace{0.4cm}
+  {\large
+    Houda Lamrabet \\[4pt]
+    Iliass Moumi \\[4pt]
+    Youness Aatoure
+  }
+
+  \vfill
+
+  {\bfseries Année Universitaire : 2026/2027}
+
+\end{center}
+
+\newpage
+\pagestyle{plain}
+\setcounter{page}{1}
+
+\begin{abstract}
+\noindent
+Ce projet combine la génération de formes 3D simples et la reconstruction d'un objet réel capturé au smartphone.
+Sur ModelNet10 (3 classes, nuages de 1\,024 points), nous entraînons un auto-encodeur PointNet puis un auto-encodeur variationnel (VAE) : le VAE génère des formes plus proches de la distribution réelle (MMD de 0,0089 contre 0,0101 ; couverture de 0,387 contre 0,327), au prix d'une reconstruction légèrement moins fidèle.
+Nous reconstruisons ensuite une peluche panda avec COLMAP et 3D Gaussian Splatting : PSNR de 32,62~dB, SSIM de 0,9596 et LPIPS de 0,0878 après 7,5~minutes d'entraînement sur GPU T4 (91,0~Mo, 91,6~FPS).
+Nous analysons l'échec de deux premières captures photographiques, puis évaluons la réduction de taille du modèle : la réduction des harmoniques sphériques divise le poids par 2,4 à 3,6 (38,2~Mo à 29,56~dB en SH~1 ; 25,0~Mo à 28,50~dB en SH~0), tandis que l'élagage par opacité porte la vitesse de rendu au-delà de 210~FPS.
+\end{abstract}
+
+% =====================================================================
+\section{Introduction}
+Les représentations 3D (nuages de points, voxels, gaussiennes) posent deux défis complémentaires : \emph{générer} de nouvelles formes à partir d'exemples, et \emph{reconstruire} fidèlement une scène réelle à partir d'images.
+Ce projet traite les deux volets dans un cadre de calcul réaliste (Google Colab GPU T4 ou Kaggle, 12~Go de VRAM maximum).
+
+\paragraph{Objectifs.}
+(i) générer des formes 3D simples à partir de nuages de points ; (ii) capturer et reconstruire un objet réel par 3D Gaussian Splatting ; (iii) réduire la taille du modèle reconstruit et mesurer sa vitesse de rendu ; (iv) évaluer l'ensemble de façon quantitative et visuelle.
+
+\paragraph{Dépôt et reproductibilité.}
+Le code, les notebooks (\texttt{01} à \texttt{05}), les configurations, les tableaux et les figures sont disponibles sur le dépôt GitHub de l'équipe : \url{https://github.com/Hdlmrbt/3d-generation-reconstruction}.
+Les données lourdes et checkpoints ne sont pas versionnés (téléchargement automatisé dans les notebooks).
+
+% =====================================================================
+\section{Données et protocole}
+
+\subsection{Génération : ModelNet10}
+Nous retenons trois catégories de ModelNet10 \cite{wu2015}~: chaise (\texttt{chair}), table (\texttt{table}) et toilettes (\texttt{toilet}).
+Chaque maillage est échantillonné en 1\,024 points, centré puis normalisé dans la sphère unité.
+L'entraînement utilise au plus 300 objets par classe (900 au total) et l'évaluation porte sur le jeu de test officiel de ces trois classes (300 objets).
+
+\subsection{Reconstruction : jeu propre à l'équipe}
+L'objet reconstruit est une peluche panda immobile, posée sur une nappe à motifs floraux fournissant de nombreux points de repère visuels. Trois captures successives ont été réalisées (section~\ref{sec:essais}) :
+\begin{itemize}
+  \item \textbf{Essai 1} : 50 photographies de formats mixtes (portrait/paysage), transmises par messagerie (métadonnées EXIF perdues).
+  \item \textbf{Essai 2} : mêmes 50 photographies uniformisées en $960\times1280$.
+  \item \textbf{Essai 3} : vidéo smartphone d'environ une minute (trois tours lents autour de l'objet), dont 154 images sont extraites à 3~images/s. Après suppression des 15\,\% d'images les plus floues (variance du laplacien), 90 images régulièrement espacées sont conservées en $720\times960$.
+\end{itemize}
+
+% =====================================================================
+\section{Génération de formes 3D}
+
+\subsection{Modèles et métriques}
+\paragraph{Auto-encodeur PointNet (baseline).}
+L'encodeur applique des convolutions 1D partagées ($3\!\to\!64\!\to\!128\!\to\!256\!\to\!512$, normalisation par lot, ReLU), un max-pooling sur les points puis une projection linéaire vers un espace latent de dimension 128 \cite{qi2017}.
+Le décodeur est un MLP ($128\!\to\!512\!\to\!1024\!\to\!3072$) remis en forme en $1024\times3$.
+L'entraînement minimise la distance de Chamfer symétrique au carré (Adam, taux $10^{-3}$, lot de 32, 100 époques). La génération s'effectue en ajustant une gaussienne multivariée sur les codes latents d'entraînement.
+
+\paragraph{Auto-encodeur variationnel (VAE).}
+Même architecture, mais l'encodeur prédit une moyenne $\mu$ et une log-variance, avec la perte
+\[
+\mathcal{L} = \mathrm{CD}(\hat{x},x) + \beta\, D_{\mathrm{KL}}\!\big(q(z|x)\,\|\,\mathcal{N}(0,I)\big),\qquad \beta=10^{-4},
+\]
+entraînée sur 150 époques. De nouvelles formes sont générées directement depuis $z\sim\mathcal{N}(0,I)$ \cite{kingma2014}.
+
+\paragraph{Métriques.}
+Outre la distance de Chamfer de reconstruction sur le jeu de test, nous mesurons deux métriques de génération \cite{achlioptas2018} sur 300 formes générées contre les 300 formes de test : la \textbf{MMD} (distance moyenne de chaque forme réelle à la génération la plus proche, $\downarrow$) et la \textbf{couverture} COV (proportion de formes réelles appariées comme plus proche voisin d'au moins une génération, $\uparrow$).
+
+\subsection{Résultats}
+\begin{table}[htbp]
+\centering
+\caption{Comparaison AE et VAE sur le jeu de test ModelNet10 (3 classes, 1\,024 points).}\label{tab:gen}
+\small
+\begin{tabular}{lccc}
+\toprule
+Modèle & Chamfer ($\downarrow$) & MMD ($\downarrow$) & COV ($\uparrow$)\\
+\midrule
+AE + gaussienne latente & \textbf{0,00576} & 0,01014 & 0,327\\
+VAE                     & 0,00739 & \textbf{0,00889} & \textbf{0,387}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+L'auto-encodeur reconstruit plus fidèlement (Chamfer inférieur d'environ 22\,\%), tandis que le VAE sacrifie un peu de reconstruction pour structurer son espace latent : sa MMD baisse de 12\,\% et sa couverture gagne +6 points (tableau~\ref{tab:gen}).
+L'interpolation entre une chaise et une table (figure~\ref{fig:interp}) est progressive et cohérente (effacement du dossier, élargissement du plateau).
+Ces résultats proviennent d'un entraînement par modèle et illustrent une tendance.
+Les nuages générés restent toutefois légèrement bruités (points épars sous les plateaux) et la classe toilettes est sous-représentée, en raison de la petite taille du jeu d'entraînement (900 objets) et d'une perte qui n'a pas encore totalement convergé à 150 époques.
+
+\safefig{02_reconstructions.png}{0.80\linewidth}{Reconstructions de l'auto-encodeur (haut : originaux ; bas : reconstructions), deux objets par classe.}{fig:rec}
+\safefig{03_generated_vae.png}{0.80\linewidth}{Formes 3D générées par le VAE ($z\sim\mathcal{N}(0,I)$).}{fig:genvae}
+\safefig{03_interpolation.png}{0.80\linewidth}{Interpolation linéaire dans l'espace latent du VAE entre une chaise et une table.}{fig:interp}
+
+% =====================================================================
+\section{Reconstruction par 3D Gaussian Splatting}
+
+\subsection{Chaîne de traitement}
+\begin{enumerate}
+  \item \textbf{Estimation des poses avec COLMAP} \cite{schonberger2016} : extraction SIFT sur CPU (4\,000 points max/image), appariement exhaustif, reconstruction incrémentale à \emph{caméra unique partagée} (\texttt{SIMPLE\_RADIAL}), puis correction de distorsion.
+  \item \textbf{Entraînement 3D Gaussian Splatting} \cite{kerbl2023} : implémentation officielle, 7\,000 itérations, protocole d'évaluation standard (1 image sur 8 en test : 12 vues de test, 78 d'entraînement).
+  \item \textbf{Évaluation} : PSNR, SSIM et LPIPS \cite{zhang2018} sur les vues de test, temps d'entraînement, nombre de gaussiennes et taille du fichier \texttt{.ply}.
+\end{enumerate}
+
+\subsection{Analyse des deux essais préliminaires}\label{sec:essais}
+\begin{table}[htbp]
+\centering
+\caption{Évolution des trois captures (7\,000 itérations sur GPU T4).}\label{tab:runs}
+\small
+\begin{tabular}{@{}p{4.6cm}p{2.6cm}ccc@{}}
+\toprule
+Capture & Modèle caméra & Images COLMAP & PSNR test & PSNR train\\
+\midrule
+1 : photos de tailles mixtes & une par image & 46 / 50 & 12,3~dB & ---\\
+2 : photos uniformisées & une commune & 48 / 50 & 11,8~dB & 27,9~dB\\
+3 : images d'une vidéo & une commune & \textbf{90 / 90} & \textbf{32,6~dB} & 32,8~dB\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Essai 1.}
+COLMAP requiert une dimension unique par caméra. Les photos mêlant portrait ($960\times1280$) et paysage ($1280\times960$) ont d'abord limité la reconstruction à 19/50 vues. Autoriser une caméra par image a porté ce total à 46/50, mais avec des focales mal contraintes sans EXIF : le PSNR test plafonne à 12,3~dB (11,6~dB à 30\,000 itérations) avec de forts artefacts fantômes.
+
+\paragraph{Essai 2.}
+L'uniformisation en portrait permet une caméra commune et une calibration propre (48/50 images, erreur de reprojection de 0,60~px, 14\,817 points). Pourtant, le PSNR test reste à 11,8~dB contre 27,9~dB en entraînement : ce fort surapprentissage est cohérent avec un recouvrement insuffisant entre 48 vues trop espacées.
+
+\paragraph{Essai 3.}
+L'extraction depuis une vidéo assure un fort recouvrement : COLMAP enregistre les 90/90 images en un seul modèle (erreur de reprojection de 0,45~px, 33\,720 points). Chaque vue de test est à moins de 5,1\textdegree{} de la vue d'entraînement la plus proche.
+
+\subsection{Résultats de l'essai 3}\label{sec:resgs}
+\begin{table}[htbp]
+\centering
+\caption{Performances du Gaussian Splatting sur la peluche panda (7\,000 itérations, GPU T4).}\label{tab:gs}
+\small
+\begin{tabular}{lccc}
+\toprule
+PSNR test ($\uparrow$) & SSIM test ($\uparrow$) & LPIPS test ($\downarrow$) & Temps / Gaussiennes / Taille\\
+\midrule
+32,62~dB & 0,9596 & 0,0878 & 448~s \;|\; 384\,942 \;|\; 91,0~Mo\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Les rendus reproduisent fidèlement les photographies de test (figure~\ref{fig:gs}) : motifs floraux de la nappe, coutures et contrastes noir/blanc de la peluche.
+L'écart entre PSNR d'entraînement (32,8~dB) et de test (32,62~dB) est négligeable, confirmant l'absence de surapprentissage.
+Notons toutefois que le découpage 1/8 issu d'une même vidéo place les vues de test à proximité des vues d'entraînement ($<5,1$\textdegree{}), ce qui évalue surtout l'interpolation locale plutôt que l'extrapolation vers des angles très éloignés.
+
+\safefig{04_run3_renders.png}{0.58\linewidth}{Vues de test réelles (haut) et rendus 3D Gaussian Splatting à 7\,000 itérations (bas).}{fig:gs}
+\safefig{04_cameras.png}{0.54\linewidth}{Positions des 90 caméras reconstruites par COLMAP (essai 3) ; en rouge, les 12 vues de test.}{fig:cams}
+
+% =====================================================================
+\section{Réduction de la taille du modèle et vitesse de rendu}
+
+\subsection{Méthode et protocole}
+Chaque gaussienne est stockée sur 62 flottants (248 octets) : position (3), normale (3), couleur de base (3), harmoniques sphériques de degrés 1 à 3 (45), opacité (1), échelle (3) et rotation (4). Les harmoniques sphériques (SH) représentent à elles seules 73\,\% du poids du fichier.
+Nous combinons deux leviers sans ré-entraînement :
+\begin{itemize}
+  \item \textbf{Élagage par opacité} : suppression des gaussiennes sous un seuil d'opacité ($0$, $0,05$, $0,1$, $0,2$).
+  \item \textbf{Réduction des harmoniques sphériques} : conservation du degré 3 (45 coefficients), du degré 1 (9) ou du degré 0 seul (couleur diffuse indépendante de l'angle de vue).
+\end{itemize}
+La vitesse (FPS) est mesurée sur GPU T4 sur la boucle de rendu seule (10 rendus d'échauffement puis 3 passes sur les 90 caméras, sans entrées/sorties disque).
+
+\subsection{Résultats et analyse}
+\begin{table}[htbp]
+\centering
+\caption{Taille, qualité (test) et vitesse selon le degré d'harmoniques sphériques (SH) et le seuil d'opacité.}\label{tab:compression}
+\small
+\begin{tabular}{@{}cccccccc@{}}
+\toprule
+SH & Seuil & Gaussiennes & Taille (Mo) & PSNR ($\uparrow$) & SSIM ($\uparrow$) & LPIPS ($\downarrow$) & FPS ($\uparrow$)\\
+\midrule
+3 & 0     & 384\,942 & 91,0 & \textbf{32,62} & \textbf{0,9596} & \textbf{0,0878} & 91,6\\
+3 & 0,05  & 332\,690 & 78,7 & 31,53 & 0,9569 & 0,0914 & 101,9\\
+3 & 0,1   & 235\,098 & 55,6 & 27,88 & 0,9369 & 0,1192 & 128,2\\
+3 & 0,2   & 118\,591 & 28,0 & 20,20 & 0,8274 & 0,2355 & 210,8\\
+\midrule
+1 & 0     & 384\,942 & 38,2 & 29,56 & 0,9474 & 0,1043 & 97,8\\
+1 & 0,1   & 235\,098 & 23,3 & 26,55 & 0,9257 & 0,1346 & 133,2\\
+\midrule
+0 & 0     & 384\,942 & 25,0 & 28,50 & 0,9414 & 0,1124 & 96,1\\
+0 & 0,1   & 235\,098 & 15,2 & 26,05 & 0,9202 & 0,1419 & 134,5\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\safefig{05_compression_curve.png}{0.84\linewidth}{Qualité (PSNR) et vitesse (FPS) en fonction de la taille du fichier pour trois degrés SH.}{fig:compression}
+
+L'analyse du tableau~\ref{tab:compression} et de la figure~\ref{fig:compression} met en évidence trois enseignements clés :
+\begin{itemize}
+  \item \textbf{Sensibilité à l'élagage.} Dès le premier seuil ($0,05$, SH~3), la qualité chute de plus de 0,5~dB ($-1,09$~dB : $32,62\to 31,53$~dB) pour une réduction de taille modeste ($-13,5\,\%$), car à 7\,000 itérations les opacités restent basses (médiane à $0,128$). Au-delà de $0,1$, la dégradation devient sévère ($-4,74$~dB à $0,1$ et $-12,42$~dB à $0,2$, avec apparition de trous visibles).
+  \item \textbf{Meilleur compromis taille/qualité.} Réduire le degré SH sans élaguer est nettement plus rentable. Passer à \textbf{SH~1 (seuil~0)} réduit la taille de \textbf{58\,\%} ($91,0\to 38,2$~Mo) tout en maintenant 29,56~dB et un SSIM de 0,9474 ; \textbf{SH~0 (seuil~0)} atteint \textbf{$-72,5\,\%$} ($25,0$~Mo) pour 28,50~dB (SSIM 0,9414), car la peluche est un objet mat peu spéculaire. À taille comparable ($\approx 25\text{--}28$~Mo), supprimer les SH (28,50~dB) surpasse très largement l'élagage fort en SH~3 (20,20~dB).
+  \item \textbf{Effet différencié sur la vitesse (FPS).} Réduire les SH seuls a un effet limité sur la cadence ($91,6\to 97,8$~FPS en SH~1 et $96,1$~FPS en SH~0, soit $+5$ à $+7\,\%$), car le nombre de gaussiennes rasterisées reste inchangé. À l'inverse, l'élagage par opacité accélère fortement le rendu : $128\text{--}135$~FPS à seuil $0,1$ ($+40\,\%$) et $211\text{--}220$~FPS à seuil $0,2$ ($\times 2,3$).
+\end{itemize}
+
+% =====================================================================
+\section{Démonstration}
+La démonstration de la scène reconstruite repose sur deux supports complémentaires :
+\begin{itemize}
+  \item \textbf{Vidéo de parcours (\texttt{demo/demo\_panda\_3dgs.mp4})} : courte séquence de 20 secondes (720p, sans son) permettant de parcourir la peluche panda reconstruite par 3D Gaussian Splatting sous différents angles et niveaux de zoom, intégrée directement dans la présentation de soutenance.
+  \item \textbf{Visionneuse 3D interactive} : le nuage de gaussiennes exporté au format \texttt{.ply} (modèle complet 91,0~Mo ou variantes allégées SH~1 à 38,2~Mo et SH~0 à 25,0~Mo) peut être chargé librement dans une visionneuse WebGL dans le navigateur (SuperSplat ou antimatter15/splat) pour une navigation 3D temps réel.
+\end{itemize}
+
+% =====================================================================
+\section{Discussion, limites et éthique}
+
+\paragraph{Limites.}
+(i) Données de génération réduites (3 classes, 900 objets d'entraînement, un seul entraînement par modèle sans intervalle de confiance).
+(ii) Les nuages générés restent flous ; une architecture plus expressive (décodeur plié ou diffusion sur nuages de points) améliorerait la netteté.
+(iii) Une seule scène réelle de petite taille, évaluée sur des vues proches de la trajectoire filmée ($<5,1$\textdegree{}).
+(iv) Entraînement Gaussian Splatting limité à 7\,000 itérations afin de respecter le budget Colab T4 ; l'effet de 30\,000 itérations sur la distribution des opacités et l'élagage reste à explorer.
+(v) Appariement COLMAP exécuté sur CPU (34 minutes pour 90 images).
+
+\paragraph{Éthique, licences et sobriété.}
+ModelNet10 est distribué pour un usage académique et le code officiel de 3D Gaussian Splatting est soumis à une licence non commerciale.
+La scène capturée par l'équipe ne comporte ni personne ni lieu identifiable (peluche sur une nappe). Plus généralement, la reconstruction 3D rapide à partir d'une courte vidéo soulève des enjeux de vie privée (numérisation d'espaces privés) et les modèles génératifs 3D peuvent servir à produire des contenus synthétiques trompeurs. Le coût de calcul est resté modéré grâce au choix de résolutions raisonnables et d'un entraînement court sur T4 (7,5~minutes).
+
+% =====================================================================
+\section{Conclusion et perspectives}
+Ce projet montre qu'un VAE PointNet produit une distribution de formes 3D plus réaliste et mieux diversifiée qu'un auto-encodeur standard sur ModelNet10, et qu'une courte vidéo smartphone permet une reconstruction 3D Gaussian Splatting fidèle (32,62~dB) en 7,5~minutes sur GPU T4, là où des photographies trop espacées échouent malgré une calibration correcte.
+L'étude de compression démontre enfin que la réduction des harmoniques sphériques (SH~1 ou SH~0) est le levier le plus efficace pour alléger le modèle ($-58$ à $-72\,\%$ de taille avec faible perte visuelle), tandis que l'élagage par opacité conditionne directement le gain en vitesse (jusqu'à $>210$~FPS).
+Les perspectives portent sur la génération par diffusion sur nuages de points, l'évaluation sur vues hors trajectoire, et la compression avancée par quantification des attributs.
+
+% =====================================================================
+\section*{Contributions de l'équipe}
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Membre} & \textbf{Contributions principales}\\
+\midrule
+Houda Lamrabet & Architecture du dépôt GitHub, préparation ModelNet10 (\texttt{01}), entraînement AE/VAE (\texttt{02}, \texttt{03}), pipeline COLMAP et 3D Gaussian Splatting (\texttt{04}), rédaction du rapport.\\
+Iliass Moumi & Acquisition des données réelles (captures photo et vidéo), diagnostic des essais COLMAP, expérimentations d'élagage et de compression (\texttt{05}), analyse des performances.\\
+Youness Aatoure & Protocole d'évaluation (Chamfer, MMD/COV, PSNR/SSIM/LPIPS), analyse comparative qualité/taille/vitesse, visualisations et relecture finale du rapport.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\begin{thebibliography}{9}\small
+\bibitem{wu2015} Z.~Wu \emph{et al.}, ``3D ShapeNets: A deep representation for volumetric shapes'', \emph{CVPR}, 2015.
+\bibitem{qi2017} C.~R.~Qi, H.~Su, K.~Mo, L.~J.~Guibas, ``PointNet: Deep learning on point sets for 3D classification and segmentation'', \emph{CVPR}, 2017.
+\bibitem{kingma2014} D.~P.~Kingma, M.~Welling, ``Auto-encoding variational Bayes'', \emph{ICLR}, 2014.
+\bibitem{achlioptas2018} P.~Achlioptas, O.~Diamanti, I.~Mitliagkas, L.~Guibas, ``Learning representations and generative models for 3D point clouds'', \emph{ICML}, 2018.
+\bibitem{schonberger2016} J.~L.~Schönberger, J.-M.~Frahm, ``Structure-from-motion revisited'', \emph{CVPR}, 2016.
+\bibitem{kerbl2023} B.~Kerbl, G.~Kopanas, T.~Leimkühler, G.~Drettakis, ``3D Gaussian Splatting for real-time radiance field rendering'', \emph{ACM Transactions on Graphics}, 2023.
+\bibitem{zhang2018} R.~Zhang, P.~Isola, A.~A.~Efros, E.~Shechtman, O.~Wang, ``The unreasonable effectiveness of deep features as a perceptual metric'', \emph{CVPR}, 2018.
+\end{thebibliography}
+
+\end{document}
